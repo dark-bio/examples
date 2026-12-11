@@ -1,12 +1,16 @@
-name: checks
+name: tests
 
+# Builds and runs the example apps against fixtures and compares manifests
+# and reports across language ports.
 on:
   workflow_call:
   workflow_dispatch:
   pull_request:
     branches: [ "main" ]
+  push:
+    branches: [ "main" ]
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "17 19 * * *"
 
 permissions:
   contents: read
@@ -15,12 +19,12 @@ jobs:
   # Pull requests build against the versions the documentation names, so a red
   # build means the change broke something rather than the world moving.
   compiled:
-    name: Rust, Go and C
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/toolchains
+      - name: Set up the WebAssembly toolchains
+        uses: ./.github/actions/toolchains
         with:
           wasmtime: "48.0.2"
           binaryen: "132"
@@ -35,25 +39,27 @@ jobs:
   # whether the other three languages still work. The Rust versions come along
   # because the comparison needs something to compare against.
   python:
-    name: Python
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/toolchains
+      - name: Set up the WebAssembly toolchains
+        uses: ./.github/actions/toolchains
         with:
           wasmtime: "48.0.2"
           binaryen: "132"
           wasi-sdk: "33.0"
 
-      - uses: actions/setup-python@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
         id: python
         with:
           python-version: "3.14"
 
       # The build compiles an interpreter to match this one, which takes minutes,
       # so every run that finds the same version and build tool reuses it.
-      - uses: actions/cache@v4
+      - name: Cache the CPython build
+        uses: actions/cache@v4
         with:
           path: build/python
           key: cpython-${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/python_build.py', 'tools/python_embed.c') }}
@@ -67,7 +73,6 @@ jobs:
   # would. Only wasi-sdk stays fixed, since a new one moves the sysroot the
   # interpreter compiles against.
   latest:
-    name: Newest toolchains
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     steps:
@@ -88,14 +93,16 @@ jobs:
             echo "tinygo=$(latest tinygo-org/tinygo v)"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/toolchains
+      - name: Set up the WebAssembly toolchains
+        uses: ./.github/actions/toolchains
         with:
           wasmtime: ${{ steps.releases.outputs.wasmtime }}
           binaryen: ${{ steps.releases.outputs.binaryen }}
           wasi-sdk: "33.0"
           tinygo: ${{ steps.releases.outputs.tinygo }}
 
-      - uses: actions/setup-python@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
         with:
           python-version: "3.x"
 
