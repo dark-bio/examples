@@ -84,7 +84,8 @@ def build_runtime(work, sdk, opt, lto, jobs):
     """Configure and build CPython for WASI, reusing an earlier identical build."""
     source = fetch_source(work)
     # The file moved between releases, so take whichever one this release has.
-    site = next((source / name for name in ("Tools/wasm/wasi/config.site-wasm32-wasi",
+    site = next((source / name for name in ("Platforms/WASI/config.site-wasm32-wasi",
+                                            "Tools/wasm/wasi/config.site-wasm32-wasi",
                                             "Tools/wasm/config.site-wasm32-wasi")
                  if (source / name).exists()), None)
     if site is None:
@@ -95,9 +96,12 @@ def build_runtime(work, sdk, opt, lto, jobs):
     key = hashlib.sha256(json.dumps([VERSION, str(sdk), flags, lto]).encode()).hexdigest()[:16]
     build = work / f"runtime-{key}"
     build.mkdir(exist_ok=True)
+    # From 3.15 on, configure requires HOSTRUNNER, a command that runs the cross
+    # compiled interpreter. Only CPython's own tests start it.
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PATH=f"{sdk / 'bin'}:{os.environ['PATH']}",
                CC=str(sdk / "bin/clang"), CPP=f"{sdk / 'bin/clang'} -E", AR=str(sdk / "bin/llvm-ar"),
-               RANLIB=str(sdk / "bin/llvm-ranlib"), CFLAGS=" ".join(flags), CONFIG_SITE=str(site),
+               RANLIB=str(sdk / "bin/llvm-ranlib"), CFLAGS=" ".join(flags),
+               CONFIG_SITE=str(site), HOSTRUNNER="wasmtime",
                PKG_CONFIG_LIBDIR=str(sdk / "share/wasi-sysroot/lib/pkgconfig"))
     runtime = Runtime(source=source, build=build, flags=flags, env=env)
 
